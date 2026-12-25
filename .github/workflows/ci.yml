@@ -32,7 +32,7 @@ jobs:
           python -m venv /tmp/unified-llm-ci-venv
           /tmp/unified-llm-ci-venv/bin/pip install --no-build-isolation --no-deps ./packages/unified_llm
           cd /tmp
-          /tmp/unified-llm-ci-venv/bin/python -c "import unified_llm; assert unified_llm.__version__ == '0.3.0'"
+          /tmp/unified-llm-ci-venv/bin/python -c "import importlib.metadata, unified_llm; assert unified_llm.__version__ == importlib.metadata.version('unified-llm')"
 
   security-scans:
     runs-on: ubuntu-latest
