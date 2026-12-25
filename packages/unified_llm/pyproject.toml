@@ -5,7 +5,7 @@ backend-path = ["."]
 
 [project]
 name = "unified-llm"
-version = "0.3.0"
+version = "0.2.0"
 description = "Typed, provider-agnostic LLM client contract with Offline, OpenRouter, OpenAI, Anthropic, and Gemini adapters."
 readme = "README.md"
 requires-python = ">=3.11"
