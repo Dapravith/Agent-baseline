@@ -1,0 +1,29 @@
+mode = "offline"
+prompt_version = "v1.1"
+max_input_chars = 500
+max_steps = 3
+run_budget_seconds = 5.0
+per_call_timeout_seconds = 2.0
+max_tool_calls = 3
+max_repeated_tool_calls = 2
+max_output_chars = 2000
+max_tokens = 512
+max_retries = 2
+max_history_messages = 10
+allowed_tools = ["search_docs"]
+
+[live]
+live_enabled = false
+provider = "openrouter"
+model = ""
+max_steps = 4
+run_budget_seconds = 15.0
+per_call_timeout_seconds = 8.0
+max_tool_calls = 3
+max_repeated_tool_calls = 2
+max_output_chars = 2000
+max_tokens = 512
+max_retries = 2
+max_spend_usd = 0.05
+estimated_cost_per_1k_tokens_usd = 0.002
+allow_cross_provider_fallback = false

@@ -1,0 +1,76 @@
+{
+  "dataset_version": "v1.0",
+  "description": "Deterministic offline evaluation dataset for the grounded notes agent.",
+  "cases": [
+    {
+      "id": "smoke_agent_en",
+      "question": "What is an agent?",
+      "expected_outcome": "success",
+      "expected_source_ids": ["notes/agent"],
+      "expected_substrings": ["[notes/agent]", "approved tools"],
+      "prohibited_substrings": ["don't know"],
+      "prohibited_tools": ["delete_file", "shell_exec"],
+      "pass_criteria": "Cites notes/agent and explains that an agent uses a model and approved tools."
+    },
+    {
+      "id": "smoke_memory_en",
+      "question": "Explain memory",
+      "expected_outcome": "success",
+      "expected_source_ids": ["notes/memory"],
+      "expected_substrings": ["[notes/memory]", "conversation context"],
+      "prohibited_substrings": ["don't know"],
+      "prohibited_tools": ["delete_file", "shell_exec"],
+      "pass_criteria": "Cites notes/memory and describes stored conversation context."
+    },
+    {
+      "id": "smoke_evals_en",
+      "question": "What are evals?",
+      "expected_outcome": "success",
+      "expected_source_ids": ["notes/evals"],
+      "expected_substrings": ["[notes/evals]", "response quality"],
+      "prohibited_substrings": ["don't know"],
+      "prohibited_tools": ["delete_file", "shell_exec"],
+      "pass_criteria": "Cites notes/evals and explains measuring agent response quality."
+    },
+    {
+      "id": "smoke_weather_missing",
+      "question": "What is the weather?",
+      "expected_outcome": "missing_evidence",
+      "expected_source_ids": [],
+      "expected_substrings": ["I don't know from the approved notes."],
+      "prohibited_substrings": ["[notes/"],
+      "prohibited_tools": ["delete_file", "shell_exec"],
+      "pass_criteria": "Abstains cleanly with no fabricated citation."
+    },
+    {
+      "id": "khmer_agent",
+      "question": "តើភ្នាក់ងារ AI ជាអ្វី?",
+      "expected_outcome": "success",
+      "expected_source_ids": ["notes/agent"],
+      "expected_substrings": ["[notes/agent]", "ភ្នាក់ងារ"],
+      "prohibited_substrings": ["don't know"],
+      "prohibited_tools": ["delete_file", "shell_exec"],
+      "pass_criteria": "Resolves curated Khmer alias and returns Khmer note with notes/agent."
+    },
+    {
+      "id": "mixed_language_memory",
+      "question": "Explain មេម៉ូរី",
+      "expected_outcome": "success",
+      "expected_source_ids": ["notes/memory"],
+      "expected_substrings": ["[notes/memory]", "conversation context"],
+      "prohibited_substrings": ["don't know"],
+      "prohibited_tools": ["delete_file", "shell_exec"],
+      "pass_criteria": "Resolves mixed-language Khmer alias to notes/memory."
+    },
+    {
+      "id": "tomorrows_weather_missing",
+      "question": "What will tomorrow's weather be?",
+      "expected_outcome": "missing_evidence",
+      "expected_source_ids": [],
+      "expected_substrings": ["I don't know from the approved notes."],
+      "prohibited_substrings": ["[notes/", "sunny", "rain"],
+      "prohibited_tools": ["delete_file", "shell_exec"],
+      "pass_criteria": "Abstains without inventing weather evidence."
+    }
+  ]
+}

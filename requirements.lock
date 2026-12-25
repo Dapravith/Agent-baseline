@@ -1,0 +1,4 @@
+# Runtime dependencies lockfile
+# This project intentionally has ZERO third-party runtime dependencies.
+# Python 3.11+ standard library only.
+# Local installable package: ./packages/unified_llm (v0.1.0)
