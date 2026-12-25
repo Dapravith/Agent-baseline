@@ -24,6 +24,7 @@ from mitt_ai.services.profile_service import ProfileService
 from mitt_ai.services.reminder_service import ReminderService
 from mitt_ai.services.task_service import TaskService
 from mitt_ai.telegram.transport import TelegramTransport
+from mitt_ai.telegram.ux import TelegramUXController
 
 HELP_TEXT = (
     "MITT AI Commands:\n"
@@ -56,6 +57,7 @@ class TelegramBotService:
         task_service: TaskService | None = None,
         reminder_service: ReminderService | None = None,
         audit_service: AuditService | None = None,
+        ux_controller: TelegramUXController | None = None,
     ) -> None:
         self.settings = settings
         self.transport = transport
@@ -65,6 +67,7 @@ class TelegramBotService:
         self.tasks = task_service or orchestrator.tasks
         self.reminders = reminder_service or orchestrator.reminders
         self.audit = audit_service or orchestrator.audit
+        self.ux = ux_controller or TelegramUXController(self.transport)
 
     def _is_authorized(self, telegram_user_id: int) -> bool:
         return telegram_user_id in set(self.settings.authorized_telegram_user_ids)
@@ -154,6 +157,7 @@ class TelegramBotService:
             self.transport.send_message(chat_id, reply)
             return {"status": "command_handled", "user_id": user.id, "reply": reply}
 
+        self.ux.send_typing(chat_id)
         result = self.orchestrator.handle_message(
             db,
             user_id=user.id,
