@@ -1,0 +1,118 @@
+name: MITT AI CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  quality-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+          if [ -d ../packages/unified_llm ]; then
+            python -m pip install --no-build-isolation --no-deps ../packages/unified_llm
+          fi
+      - name: Lint (ruff)
+        run: ruff check src tests
+      - name: Type check (mypy)
+        run: mypy src
+      - name: Verify Alembic migrations
+        run: |
+          MITT_DATABASE_URL="sqlite:///./ci_mig.db" alembic upgrade head
+          MITT_DATABASE_URL="sqlite:///./ci_mig.db" alembic downgrade base
+          MITT_DATABASE_URL="sqlite:///./ci_mig.db" alembic upgrade head
+          rm -f ci_mig.db
+      - name: Run pytest with coverage gates (>=80% overall)
+        run: pytest --cov=mitt_ai --cov-report=term-missing --cov-fail-under=80
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: mitt
+          POSTGRES_PASSWORD: mitt_ci_password
+          POSTGRES_DB: mitt_ai
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mitt -d mitt_ai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MITT_DATABASE_URL: postgresql+psycopg://mitt:mitt_ci_password@127.0.0.1:5432/mitt_ai
+      MITT_TEST_POSTGRES_URL: postgresql+psycopg://mitt:mitt_ci_password@127.0.0.1:5432/mitt_ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+          if [ -d ../packages/unified_llm ]; then
+            python -m pip install --no-build-isolation --no-deps ../packages/unified_llm
+          fi
+      - name: Verify Alembic migrations on PostgreSQL 16
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+      - name: Run pytest against PostgreSQL 16
+        run: pytest -v tests/test_postgres_integration.py
+
+  security-and-container-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Trivy filesystem & Dockerfile scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          ignore-unfixed: true
+      - name: Check monorepo build context
+        id: build-ctx
+        run: |
+          if [ -d ../packages/unified_llm ]; then
+            echo "has_unified_llm=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_unified_llm=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build and smoke-test container image
+        if: steps.build-ctx.outputs.has_unified_llm == 'true'
+        run: |
+          docker build -f Dockerfile -t mitt-ai-backend:ci ..
+          docker run --rm --entrypoint python mitt-ai-backend:ci -c "import mitt_ai; print(mitt_ai.__name__)"
+      - name: Trivy container image scan
+        if: steps.build-ctx.outputs.has_unified_llm == 'true'
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: image
+          image-ref: mitt-ai-backend:ci
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          ignore-unfixed: true

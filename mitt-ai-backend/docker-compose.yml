@@ -1,0 +1,30 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: mitt
+      POSTGRES_PASSWORD: mitt_dev_password
+      POSTGRES_DB: mitt_ai
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mitt -d mitt_ai"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mitt-ai:
+    build:
+      context: ..
+      dockerfile: mitt-ai-backend/Dockerfile
+    environment:
+      MITT_ENVIRONMENT: development
+      MITT_DEFAULT_TIMEZONE: Asia/Phnom_Penh
+      MITT_DATABASE_URL: postgresql+psycopg://mitt:mitt_dev_password@postgres:5432/mitt_ai
+      MITT_LIVE_LLM_ENABLED: "false"
+      MITT_LLM_PROVIDER: offline
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
