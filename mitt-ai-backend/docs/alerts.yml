@@ -1,0 +1,84 @@
+groups:
+  - name: mitt_ai_backend_alerts
+    interval: 30s
+    rules:
+      - alert: MittAIHighErrorRate
+        expr: |
+          (
+            sum(rate(mitt_http_requests_total{status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(mitt_http_requests_total[5m])), 1e-9)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          service: mitt-ai-backend
+        annotations:
+          summary: "High 5xx error rate on MITT AI backend"
+          description: "More than 5% of HTTP requests returned 5xx over the last 5 minutes (current value: {{ $value | humanizePercentage }})."
+          runbook: "docs/ROLLBACK_DRILL.md"
+
+      - alert: MittAIHighP95Latency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(mitt_http_request_duration_seconds_bucket[5m])) by (le, route)
+          ) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+          service: mitt-ai-backend
+        annotations:
+          summary: "High p95 request latency on route {{ $labels.route }}"
+          description: "p95 latency for route {{ $labels.route }} exceeded 500ms for 5 minutes (current value: {{ $value | humanizeDuration }})."
+          runbook: "docs/ROLLBACK_DRILL.md"
+
+      - alert: MittAISpendBudgetWarning
+        expr: |
+          mitt_llm_spend_budget_usd > 0
+          and (sum(mitt_llm_spend_usd_total) / mitt_llm_spend_budget_usd) >= 0.8
+          and (sum(mitt_llm_spend_usd_total) / mitt_llm_spend_budget_usd) < 1.0
+        for: 2m
+        labels:
+          severity: warning
+          service: mitt-ai-backend
+        annotations:
+          summary: "LLM spend approaching configured budget ceiling"
+          description: "Cumulative LLM spend has reached {{ $value | humanizePercentage }} of the configured budget."
+          runbook: "docs/DEPLOYMENT.md#disabling-live-llm--telegram-kill-switch"
+
+      - alert: MittAISpendBudgetExhausted
+        expr: |
+          mitt_llm_spend_budget_usd > 0
+          and (sum(mitt_llm_spend_usd_total) / mitt_llm_spend_budget_usd) >= 1.0
+        for: 1m
+        labels:
+          severity: critical
+          service: mitt-ai-backend
+        annotations:
+          summary: "LLM spend budget exhausted"
+          description: "Cumulative LLM spend has reached or exceeded 100% of the configured budget. Activate the offline LLM kill switch immediately."
+          runbook: "docs/DEPLOYMENT.md#disabling-live-llm--telegram-kill-switch"
+
+      - alert: MittAIReminderDeliveryFailures
+        expr: |
+          sum(increase(mitt_reminder_dispatches_total{outcome=~"failed|dead_letter"}[10m])) > 5
+        for: 5m
+        labels:
+          severity: warning
+          service: mitt-ai-backend
+        annotations:
+          summary: "Elevated reminder delivery failures"
+          description: "More than 5 reminder dispatches failed or entered dead_letter in the last 10 minutes (count: {{ $value }})."
+          runbook: "docs/ROLLBACK_DRILL.md"
+
+      - alert: MittAIDBReadinessFailure
+        expr: mitt_db_ready == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: mitt-ai-backend
+        annotations:
+          summary: "MITT AI database readiness check failing"
+          description: "The database readiness probe has been unhealthy (mitt_db_ready == 0) for more than 1 minute."
+          runbook: "docs/ROLLBACK_DRILL.md"
