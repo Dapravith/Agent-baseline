@@ -3,6 +3,7 @@ from __future__ import annotations
 import hmac
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import asdict
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, Request, Response
@@ -10,6 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
 from unified_llm import Provider
 
+from mitt_ai.agent.harness import AgentHarness
 from mitt_ai.agent.orchestrator import MittOrchestrator
 from mitt_ai.api.metrics_router import metrics_router
 from mitt_ai.api.schemas import (
@@ -30,6 +32,7 @@ from mitt_ai.api.schemas import (
 from mitt_ai.core.config import Settings, get_settings
 from mitt_ai.core.errors import MittAIError, UnauthorizedError
 from mitt_ai.core.metrics import METRICS_REGISTRY
+from mitt_ai.core.resilience import GracefulShutdownManager
 from mitt_ai.core.security import RateLimiter, verify_jwt
 from mitt_ai.db.session import (
     build_engine,
@@ -44,6 +47,11 @@ from mitt_ai.telegram.transport import (
     HttpxTelegramTransport,
     TelegramTransport,
 )
+from mitt_ai.telegram.ux import TelegramUXController
+
+
+class HarnessRunRequest(ChatRequest):
+    is_command: bool = False
 
 
 def create_app(
@@ -69,7 +77,24 @@ def create_app(
     else:
         transport = FakeTelegramTransport()
 
-    bot_service = TelegramBotService(cfg, transport=transport, orchestrator=orchestrator)
+    shutdown_manager = GracefulShutdownManager()
+    harness = AgentHarness(
+        cfg,
+        session_factory=session_factory,
+        provider=provider,
+        profile_service=orchestrator.profiles,
+        memory_service=orchestrator.memory,
+        task_service=orchestrator.tasks,
+        reminder_service=orchestrator.reminders,
+        audit_service=orchestrator.audit,
+    )
+    ux_controller = TelegramUXController(transport, shutdown_manager=shutdown_manager)
+    bot_service = TelegramBotService(
+        cfg,
+        transport=transport,
+        orchestrator=orchestrator,
+        ux_controller=ux_controller,
+    )
     rate_limiter = RateLimiter(
         capacity=cfg.api_rate_limit_capacity,
         refill_per_sec=cfg.api_rate_limit_refill_per_sec,
@@ -80,6 +105,8 @@ def create_app(
     app.state.engine = db_engine
     app.state.session_factory = session_factory
     app.state.orchestrator = orchestrator
+    app.state.harness = harness
+    app.state.shutdown_manager = shutdown_manager
     app.state.bot_service = bot_service
     app.state.telegram_transport = transport
     app.state.rate_limiter = rate_limiter
@@ -175,6 +202,35 @@ def create_app(
                     ChatButton(label=b.label, callback_data=b.callback_data) for b in res.buttons
                 ],
             )
+
+    @app.post("/api/v1/harness/run")
+    def harness_run(
+        body: HarnessRunRequest,
+        user_id: str = Depends(_resolve_api_user),
+    ) -> dict[str, Any]:
+        with shutdown_manager.track_run(
+            body.session_id or user_id,
+            cancel_previous=False,
+        ) as active_run:
+            res = harness.run(
+                user_id=user_id,
+                text=body.text,
+                channel="api",
+                session_id=body.session_id,
+                is_command=body.is_command,
+                cancel_event=active_run.cancel_event,
+                run_id=active_run.run_id,
+            )
+            return {
+                "run_id": res.run_id,
+                "state": res.state.value,
+                "path": res.path.value,
+                "intent": res.intent.value,
+                "reply_text": res.reply_text,
+                "requires_confirmation": res.requires_confirmation,
+                "confirmation_id": res.confirmation_id,
+                "metrics": asdict(res.metrics),
+            }
 
     @app.get("/api/v1/profile", response_model=ProfileResponse)
     def get_profile(user_id: str = Depends(_resolve_api_user)) -> ProfileResponse:

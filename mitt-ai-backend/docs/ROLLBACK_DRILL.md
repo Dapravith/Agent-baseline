@@ -67,7 +67,7 @@ All criteria below must pass before declaring recovery complete (`T1`):
 - [ ] **Liveness**: `GET /health` returns HTTP `200` with `{"status": "ok", ...}`.
 - [ ] **Readiness**: `GET /ready` returns HTTP `200` with `{"status": "ready", "database": true}`.
 - [ ] **Metrics**: `GET /metrics` returns HTTP `200` with `text/plain` Prometheus output containing `mitt_db_ready 1` and `mitt_http_requests_total`.
-- [ ] **Auth & Rate Limiting**: Unauthenticated requests to `/api/v1/tasks` are rejected (`401`); valid JWT requests succeed (`200`).
+- [ ] **Auth & Rate Limiting**: Unauthenticated requests to `/api/v1/tasks` are rejected (`403`); valid JWT requests succeed (`200`).
 - [ ] **Data Integrity**: Pre-drill tasks, user profiles, pending confirmations, and audit records are intact with zero cross-user leakage.
 - [ ] **Reminder Recovery**: Pending reminders scheduled during the outage window are picked up without duplicate delivery.
 - [ ] **Automated Verification**:
